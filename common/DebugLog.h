@@ -20,30 +20,28 @@
 
 typedef enum _DBG_LEVEL {
     DBG_LEVEL_LOG = 0,
-    DBG_LEVEL_INFO = 1,
-    DBG_LEVEL_WARN = 2,
-    DBG_LEVEL_ERROR = 3,
-    DBG_LEVEL_DEBUG = 4,
+    DBG_LEVEL_WARN = 1,
+    DBG_LEVEL_ERROR = 2,
+    DBG_LEVEL_DEBUG = 3,
 } DBG_LEVEL;
 
 #ifdef _KERNEL_MODE
 #ifdef __cplusplus
 extern "C" {
 #endif
-    void DebugLogInit(PUNICODE_STRING RegistryPath);
-    void ReleaseDebugLog();
-    void DebugLogWrite(DBG_LEVEL level, const wchar_t* fmt, ...);
+    NTSTATUS DebugLogInit(_In_ PDRIVER_OBJECT DriverObject, _In_ PUNICODE_STRING RegistryPath);
+    void ReleaseDebugLog(_In_ VOID);
+    void ShowDebugLog(_In_ DBG_LEVEL level, _In_ const wchar_t* fmt, ...);
 #ifdef __cplusplus
 }
 #endif
 #else
 void DebugLogInit();
 void ReleaseDebugLog();
-void DebugLogWrite(DBG_LEVEL level, const wchar_t* fmt, ...);
+void ShowDebugLog(DBG_LEVEL level, const wchar_t* fmt, ...);
 #endif
 
-#define DBG_LOG(fmt, ...)   DebugLogWrite(DBG_LEVEL_LOG,   L##fmt, ##__VA_ARGS__)
-#define DBG_INFO(fmt, ...)  DebugLogWrite(DBG_LEVEL_INFO,  L##fmt, ##__VA_ARGS__)
-#define DBG_WARN(fmt, ...)  DebugLogWrite(DBG_LEVEL_WARN,  L##fmt, ##__VA_ARGS__)
-#define DBG_ERROR(fmt, ...) DebugLogWrite(DBG_LEVEL_ERROR, L##fmt, ##__VA_ARGS__)
-#define DBG_DEBUG(fmt, ...) DebugLogWrite(DBG_LEVEL_DEBUG, L##fmt, ##__VA_ARGS__)
+#define DBG_LOG(fmt, ...)   ShowDebugLog(DBG_LEVEL_LOG,   L##fmt, ##__VA_ARGS__)
+#define DBG_WARN(fmt, ...)  ShowDebugLog(DBG_LEVEL_WARN,  L##fmt, ##__VA_ARGS__)
+#define DBG_DEBUG(fmt, ...) ShowDebugLog(DBG_LEVEL_DEBUG,  L##fmt, ##__VA_ARGS__)
+#define DBG_ERROR(fmt, ...) ShowDebugLog(DBG_LEVEL_ERROR, L##fmt, ##__VA_ARGS__)

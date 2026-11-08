@@ -1,8 +1,10 @@
 #pragma once
+
 // System Header
 #include <ntifs.h>
 #include <ntstrsafe.h>
 #include <stdarg.h>
+#include <ntddk.h>
 
 #include "imports.h"
 #include "OSinfo.h"

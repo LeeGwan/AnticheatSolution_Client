@@ -8,32 +8,36 @@ NTSTATUS DeviceControl(PDEVICE_OBJECT DeviceObject, PIRP Irp);
 NTSTATUS DriverEntry(__in PDRIVER_OBJECT DriverObject, __in PUNICODE_STRING RegistryPath)
 {
 	NTSTATUS status;
-
 	// Initialize debug log
-	DebugLogInit(RegistryPath);
-
-	status = InitializeDriver(DriverObject);
-	if (!NT_SUCCESS(status))
+	status = DebugLogInit(DriverObject, RegistryPath);
+	if (status == STATUS_SUCCESS)
 	{
-		DBG_ERROR("DriverEntry, InitializeDriver Failed(0x%08X)", status);
-		ReleaseDebugLog();
-		return status;
+		status = InitializeDriver(DriverObject);
+		if (status == STATUS_SUCCESS)
+		{
+			DriverObject->MajorFunction[IRP_MJ_CREATE] = DeviceCreate;
+			DriverObject->MajorFunction[IRP_MJ_CLOSE] = DeviceClose;
+			DriverObject->MajorFunction[IRP_MJ_DEVICE_CONTROL] = DeviceControl;
+			DriverObject->DriverUnload = DriverUnload;
+		}
+		else
+		{
+			DBG_ERROR("%s, InitializeDriver status(0x%08X)", __FUNCTIONW__, status);
+		}
 	}
-
-	DriverObject->MajorFunction[IRP_MJ_CREATE] = DeviceCreate;
-	DriverObject->MajorFunction[IRP_MJ_CLOSE] = DeviceClose;
-	DriverObject->MajorFunction[IRP_MJ_DEVICE_CONTROL] = DeviceControl;
-	DriverObject->DriverUnload = DriverUnload;
-
-	DBG_INFO("DriverEntry, Success");
-	return STATUS_SUCCESS;
+	else
+	{
+		ReleaseDebugLog();
+		DbgPrint("%ws, DebugLogInit status(0x%08X)", __FUNCTIONW__, status);
+	}
+	return status;
 }
 
 VOID DriverUnload(PDRIVER_OBJECT DriverObject)
 {
 	UninitializeDriver(DriverObject);
 
-	DBG_INFO("DriverUnload");
+	DBG_DEBUG("%s", __FUNCTIONW__);
 	ReleaseDebugLog();
 }
 

@@ -7,19 +7,21 @@ static NTSTATUS RegistryCallback(_In_ PVOID CallbackContext, _In_opt_ PVOID Argu
 
 NTSTATUS GuardRegisterInit(_In_ PDRIVER_OBJECT DriverObject)
 {
+	NTSTATUS status;
 	UNICODE_STRING altitude;
+
 	g_fpRtlInitUnicodeString(&altitude, L"321234");
 
-	NTSTATUS status = g_fpCmRegisterCallbackEx(RegistryCallback, &altitude, DriverObject, NULL, &g_RegistryCookie, NULL);
-	if (!NT_SUCCESS(status))
+	status = g_fpCmRegisterCallbackEx(RegistryCallback, &altitude, DriverObject, NULL, &g_RegistryCookie, NULL);
+	if (status == STATUS_SUCCESS)
 	{
-		DBG_ERROR("GuardRegisterInit, CmRegisterCallbackEx Failed(0x%08X)", status);
-		return status;
+		g_bRegistryCallbackRegistered = TRUE;
 	}
-
-	g_bRegistryCallbackRegistered = TRUE;
-	DBG_INFO("GuardRegisterInit, Success");
-	return STATUS_SUCCESS;
+	else
+	{
+		DBG_ERROR("%s, CmRegisterCallbackEx Failed(0x%08X)", __FUNCTIONW__, status);
+	}
+	return status;
 }
 
 VOID GuardRegisterUninit(VOID)
@@ -27,14 +29,13 @@ VOID GuardRegisterUninit(VOID)
 	if (g_bRegistryCallbackRegistered)
 	{
 		NTSTATUS status = g_fpCmUnRegisterCallback(g_RegistryCookie);
-		if (!NT_SUCCESS(status))
+		if (status == STATUS_SUCCESS)
 		{
-			DBG_ERROR("GuardRegisterUninit, CmUnRegisterCallback Failed(0x%08X)", status);
+			DBG_ERROR("%s, CmUnRegisterCallback Failed(0x%08X)", __FUNCTIONW__, status);
 		}
 		else
 		{
 			g_bRegistryCallbackRegistered = FALSE;
-			DBG_INFO("GuardRegisterUninit, Success");
 		}
 	}
 }

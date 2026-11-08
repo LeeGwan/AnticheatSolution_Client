@@ -35,6 +35,9 @@
     <Filter Include="Header Files\common">
       <UniqueIdentifier>{ffce921a-63ef-4998-842c-eb5940a92569}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\Lib">
+      <UniqueIdentifier>{5d04d758-6090-45c2-a456-e6ad7dc2735b}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <Inf Include="AntiCheatDriver.inf">
@@ -75,6 +78,15 @@
     <ClCompile Include="guard\guard_thread.c">
       <Filter>Source Files\guard</Filter>
     </ClCompile>
+    <ClCompile Include="Lib\kstl_map.c">
+      <Filter>Source Files\Lib</Filter>
+    </ClCompile>
+    <ClCompile Include="Lib\kstl_queue.c">
+      <Filter>Source Files\Lib</Filter>
+    </ClCompile>
+    <ClCompile Include="Lib\kstl_tree.c">
+      <Filter>Source Files\Lib</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\pch.h">
@@ -112,6 +124,18 @@
     </ClInclude>
     <ClInclude Include="include\guard_thread.h">
       <Filter>Source Files\include</Filter>
+    </ClInclude>
+    <ClInclude Include="Lib\kstl_common.h">
+      <Filter>Source Files\Lib</Filter>
+    </ClInclude>
+    <ClInclude Include="Lib\kstl_map.h">
+      <Filter>Source Files\Lib</Filter>
+    </ClInclude>
+    <ClInclude Include="Lib\kstl_queue.h">
+      <Filter>Source Files\Lib</Filter>
+    </ClInclude>
+    <ClInclude Include="Lib\kstl_tree.h">
+      <Filter>Source Files\Lib</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

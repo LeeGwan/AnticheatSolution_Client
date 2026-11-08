@@ -7,29 +7,28 @@ static VOID CreateProcessNotifyRoutineEx(_Inout_ PEPROCESS Process, _In_ HANDLE 
 NTSTATUS GuardProcessInit(VOID)
 {
 	NTSTATUS status = g_fpPsSetCreateProcessNotifyRoutineEx(CreateProcessNotifyRoutineEx, FALSE);
-	if (!NT_SUCCESS(status))
+	if (status == STATUS_SUCCESS)
 	{
-		DBG_ERROR("GuardProcessInit, PsSetCreateProcessNotifyRoutineEx Failed(0x%08X)", status);
-		return status;
+		g_bProcessExRegistered = TRUE;
 	}
-
-	g_bProcessExRegistered = TRUE;
-	DBG_INFO("GuardProcessInit, Success");
-	return STATUS_SUCCESS;
+	else
+	{
+		DBG_ERROR("%s, PsSetCreateProcessNotifyRoutineEx Failed(0x%08X)", __FUNCTIONW__, status);
+	}
+	return status;
 }
 VOID GuardProcessUninit(VOID)
 {
 	if (g_bProcessExRegistered)
 	{
 		NTSTATUS status = g_fpPsSetCreateProcessNotifyRoutineEx(CreateProcessNotifyRoutineEx, TRUE);
-		if (!NT_SUCCESS(status))
+		if (status != STATUS_SUCCESS)
 		{
-			DBG_ERROR("GuardProcessUninit, PsSetCreateProcessNotifyRoutineEx Failed(0x%08X)", status);
+			DBG_ERROR("%s, PsSetCreateProcessNotifyRoutineEx Failed(0x%08X)", __FUNCTIONW__, status);
 		}
 		else
 		{
 			g_bProcessExRegistered = FALSE;
-			DBG_INFO("GuardProcessUninit, Success");
 		}
 	}
 }

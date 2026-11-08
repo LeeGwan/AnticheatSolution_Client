@@ -3,29 +3,30 @@
 static UNICODE_STRING g_DeviceName = RTL_CONSTANT_STRING(L"\\Device\\Flect");
 static UNICODE_STRING g_SymbolicLinkName = RTL_CONSTANT_STRING(L"\\DosDevices\\Flect");
 static BOOLEAN g_bSymbolicLinkCreated = FALSE;
+static PDEVICE_OBJECT DeviceObject = NULL;
 
 static NTSTATUS DeviceInit(_In_ PDRIVER_OBJECT DriverObject)
 {
 	NTSTATUS status;
-	PDEVICE_OBJECT DeviceObject = NULL;
 
 	status = g_fpIoCreateDevice(DriverObject, 0, &g_DeviceName, FILE_DEVICE_UNKNOWN, FILE_DEVICE_SECURE_OPEN, FALSE, &DeviceObject);
-	if (!NT_SUCCESS(status))
+	if (status == STATUS_SUCCESS)
 	{
-		DBG_ERROR("DeviceInit, IoCreateDevice Failed(0x%08X) DeviceName(%wZ)", status, &g_DeviceName);
-		return status;
+		status = g_fpIoCreateSymbolicLink(&g_SymbolicLinkName, &g_DeviceName);
+		if (status == STATUS_SUCCESS)
+		{
+			g_bSymbolicLinkCreated = TRUE;
+		}
+		else
+		{
+			DBG_ERROR("%s, IoCreateSymbolicLink Failed(0x%08X) SymbolicLinkName(%wZ)", __FUNCTIONW__, status, &g_SymbolicLinkName);
+		}
 	}
-
-	status = g_fpIoCreateSymbolicLink(&g_SymbolicLinkName, &g_DeviceName);
-	if (!NT_SUCCESS(status))
+	else
 	{
-		DBG_ERROR("DeviceInit, IoCreateSymbolicLink Failed(0x%08X) SymbolicLinkName(%wZ)", status, &g_SymbolicLinkName);
-		return status;
+		DBG_ERROR("%s, IoCreateDevice Failed(0x%08X) DeviceName(%wZ)", __FUNCTIONW__, status, &g_DeviceName);
 	}
-	g_bSymbolicLinkCreated = TRUE;
-
-	DBG_INFO("DeviceInit, Success DeviceName(%wZ) SymbolicLinkName(%wZ)", &g_DeviceName, &g_SymbolicLinkName);
-	return STATUS_SUCCESS;
+	return status;
 }
 
 static VOID DeviceUninit(_In_ PDRIVER_OBJECT DriverObject)
@@ -47,55 +48,45 @@ NTSTATUS InitializeDriver(_In_ PDRIVER_OBJECT DriverObject)
 	NTSTATUS status;
 
 	status = GetImportFunction();
-	if (!NT_SUCCESS(status))
-		return status;
-
-	if (FALSE == GetOsVersion())
+	if (status == STATUS_SUCCESS)
 	{
-		DBG_ERROR("InitializeDriver, Not Support This OS(%ws)", GetOsVersionName());
-		return STATUS_NOT_SUPPORTED;
-	}
-	DBG_INFO("InitializeDriver, GetOsVersion(%ws)", GetOsVersionName());
+		if (GetOsVersion())
+		{
+			DBG_DEBUG("%s, GetOsVersion(%s)", __FUNCTIONW__, GetOsVersionName());
 
-	status = DeviceInit(DriverObject);
-	if (!NT_SUCCESS(status))
-	{
-		goto Fail;
-	}
-
-	status = GuardHandleInit();
-	if (!NT_SUCCESS(status))
-	{
-		goto Fail;
-	}
-
-	status = GuardImageInit();
-	if (!NT_SUCCESS(status))
-	{
-		goto Fail;
-	}
-
-	status = GuardNetInit(DriverObject);
-	if (!NT_SUCCESS(status))
-	{
-		goto Fail;
-	}
-
-	status = GuardProcessInit();
-	if (!NT_SUCCESS(status))
-	{
-		goto Fail;
+			status = DeviceInit(DriverObject);
+			if (status == STATUS_SUCCESS)
+			{
+				status = GuardHandleInit();
+				if (status == STATUS_SUCCESS)
+				{
+					status = GuardImageInit();
+					if (status == STATUS_SUCCESS)
+					{
+						status = GuardNetInit(DeviceObject);
+						if (status == STATUS_SUCCESS)
+						{
+							status = GuardProcessInit();
+							if (status == STATUS_SUCCESS)
+							{
+								status = GuardThreadInit();
+							}
+						}
+					}
+				}
+			}
+		}
+		else
+		{
+			DBG_ERROR("%s, Not Support This OS(%ws)", __FUNCTIONW__, GetOsVersionName());
+			status = STATUS_NOT_SUPPORTED;
+		}
 	}
 
-	status = GuardThreadInit();
-	if (!NT_SUCCESS(status))
+	if (status != STATUS_SUCCESS)
 	{
-		goto Fail;
+		UninitializeDriver(DriverObject);
 	}
-	return STATUS_SUCCESS;
-
-Fail:
-	UninitializeDriver(DriverObject);
 	return status;
 }
 

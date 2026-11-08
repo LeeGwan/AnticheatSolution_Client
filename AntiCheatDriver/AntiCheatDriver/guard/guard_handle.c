@@ -7,13 +7,13 @@ static VOID PobPostOperationCallback(_In_ PVOID RegistrationContext, _In_ POB_PO
 
 NTSTATUS GuardHandleInit(VOID)
 {
-	NTSTATUS status = STATUS_SUCCESS;
+	NTSTATUS status;
 	OB_CALLBACK_REGISTRATION OB_CALLBACK_INFO;
 	OB_OPERATION_REGISTRATION OB_OPERATION_INFO[2];
 
 	RtlZeroMemory(&OB_CALLBACK_INFO, sizeof(OB_CALLBACK_INFO));
 	RtlZeroMemory(OB_OPERATION_INFO, sizeof(OB_OPERATION_INFO));
-	
+
 	OB_OPERATION_INFO[0].ObjectType = PsProcessType;
 	OB_OPERATION_INFO[0].Operations = OB_OPERATION_HANDLE_CREATE | OB_OPERATION_HANDLE_DUPLICATE;
 	OB_OPERATION_INFO[0].PreOperation = PobPreOperationCallback;
@@ -31,15 +31,18 @@ NTSTATUS GuardHandleInit(VOID)
 	OB_CALLBACK_INFO.OperationRegistration = OB_OPERATION_INFO;
 
 	status = g_fpObRegisterCallbacks(&OB_CALLBACK_INFO, &g_ObCallbackHandle);
-	if (!NT_SUCCESS(status))
+	if (status == STATUS_FLT_INSTANCE_ALTITUDE_COLLISION)
 	{
-		DBG_ERROR("GuardHandleInit, ObRegisterCallbacks Failed(0x%08X)", status);
-		g_ObCallbackHandle = NULL;
-		return status;
+		// 중복 여부를 확인하고 이에 대한 방어 로직 수행 필요
+		g_fpRtlInitUnicodeString(&OB_CALLBACK_INFO.Altitude, L"321235");
+		status = g_fpObRegisterCallbacks(&OB_CALLBACK_INFO, &g_ObCallbackHandle);
 	}
-
-	DBG_INFO("GuardHandleInit, Success");
-	return STATUS_SUCCESS;
+	if (status != STATUS_SUCCESS)
+	{
+		DBG_ERROR("%s, ObRegisterCallbacks Failed(0x%08X)", __FUNCTIONW__, status);
+		g_ObCallbackHandle = NULL;
+	}
+	return status;
 }
 
 VOID GuardHandleUninit(VOID)
@@ -48,7 +51,7 @@ VOID GuardHandleUninit(VOID)
 	{
 		g_fpObUnRegisterCallbacks(g_ObCallbackHandle);
 		g_ObCallbackHandle = NULL;
-		DBG_INFO("GuardHandleUninit, Success");
+		DBG_DEBUG("GuardHandleUninit, Success");
 	}
 }
 
@@ -66,21 +69,19 @@ static OB_PREOP_CALLBACK_STATUS PobPreOperationCallback(_In_ PVOID RegistrationC
 	{
 		targetProcess = g_fpPsGetThreadProcess((PETHREAD)OperationInformation->Object);
 	}
-	if (!targetProcess || OperationInformation->KernelHandle)
+
+	if (targetProcess && !OperationInformation->KernelHandle)
 	{
-		return OB_PREOP_SUCCESS;
+		// TMP CODE
+		//PEPROCESS currentProcess = g_fpPsGetCurrentProcess();
+
+		//PUCHAR currentName = g_fpPsGetProcessImageFileName(currentProcess);
+		//PUCHAR targetName = g_fpPsGetProcessImageFileName(targetProcess);
+
+		/*DBG_DEBUG("PobPreOperationCallback, %hs(%llu) -> %hs(%llu)",
+			currentName, (ULONG64)g_fpPsGetProcessId(currentProcess),
+			targetName, (ULONG64)g_fpPsGetProcessId(targetProcess));*/
 	}
-
-	// TMP CODE
-	//PEPROCESS currentProcess = g_fpPsGetCurrentProcess();
-
-	//PUCHAR currentName = g_fpPsGetProcessImageFileName(currentProcess);
-	//PUCHAR targetName = g_fpPsGetProcessImageFileName(targetProcess);
-
-	/*DBG_INFO("PobPreOperationCallback, %hs(%llu) -> %hs(%llu)",
-		currentName, (ULONG64)g_fpPsGetProcessId(currentProcess),
-		targetName, (ULONG64)g_fpPsGetProcessId(targetProcess));*/
-
 	return OB_PREOP_SUCCESS;
 }
 

@@ -35,39 +35,45 @@ static const IMPORTSETFUNC g_Imports[] =
 	{ L"IoDeleteDevice",                    (PVOID*)&g_fpIoDeleteDevice                 },
 	{ L"IoCreateSymbolicLink",              (PVOID*)&g_fpIoCreateSymbolicLink           },
 	{ L"IoDeleteSymbolicLink",              (PVOID*)&g_fpIoDeleteSymbolicLink           },
-    { L"PsGetVersion",                      (PVOID*)&g_fpPsGetVersion                   },
-    { L"PsGetProcessImageFileName",         (PVOID*)&g_fpPsGetProcessImageFileName      },
-    { L"PsGetThreadProcessId",              (PVOID*)&g_fpPsGetThreadProcessId           },
-    { L"PsGetThreadProcess",                (PVOID*)&g_fpPsGetThreadProcess             },
-    { L"PsGetProcessId",                    (PVOID*)&g_fpPsGetProcessId                 },
-    { L"PsGetCurrentProcess",               (PVOID*)&g_fpPsGetCurrentProcess            },
-    { L"ObRegisterCallbacks",               (PVOID*)&g_fpObRegisterCallbacks            },
-    { L"ObUnRegisterCallbacks",             (PVOID*)&g_fpObUnRegisterCallbacks          },
-    { L"PsSetLoadImageNotifyRoutine",       (PVOID*)&g_fpPsSetLoadImageNotifyRoutine    },
-    { L"PsRemoveLoadImageNotifyRoutine",    (PVOID*)&g_fpPsRemoveLoadImageNotifyRoutine },
-    { L"PsSetCreateProcessNotifyRoutineEx", (PVOID*)&g_fpPsSetCreateProcessNotifyRoutineEx},
-    { L"PsSetCreateThreadNotifyRoutine",    (PVOID*)&g_fpPsSetCreateThreadNotifyRoutine },
-    { L"PsRemoveCreateThreadNotifyRoutine", (PVOID*)&g_fpPsRemoveCreateThreadNotifyRoutine},
-    { L"CmRegisterCallbackEx",              (PVOID*)&g_fpCmRegisterCallbackEx           },
-    { L"CmUnRegisterCallback",              (PVOID*)&g_fpCmUnRegisterCallback           },
-    { L"RtlInitUnicodeString",              (PVOID*)&g_fpRtlInitUnicodeString           },
+	{ L"PsGetVersion",                      (PVOID*)&g_fpPsGetVersion                   },
+	{ L"PsGetProcessImageFileName",         (PVOID*)&g_fpPsGetProcessImageFileName      },
+	{ L"PsGetThreadProcessId",              (PVOID*)&g_fpPsGetThreadProcessId           },
+	{ L"PsGetThreadProcess",                (PVOID*)&g_fpPsGetThreadProcess             },
+	{ L"PsGetProcessId",                    (PVOID*)&g_fpPsGetProcessId                 },
+	{ L"PsGetCurrentProcess",               (PVOID*)&g_fpPsGetCurrentProcess            },
+	{ L"ObRegisterCallbacks",               (PVOID*)&g_fpObRegisterCallbacks            },
+	{ L"ObUnRegisterCallbacks",             (PVOID*)&g_fpObUnRegisterCallbacks          },
+	{ L"PsSetLoadImageNotifyRoutine",       (PVOID*)&g_fpPsSetLoadImageNotifyRoutine    },
+	{ L"PsRemoveLoadImageNotifyRoutine",    (PVOID*)&g_fpPsRemoveLoadImageNotifyRoutine },
+	{ L"PsSetCreateProcessNotifyRoutineEx", (PVOID*)&g_fpPsSetCreateProcessNotifyRoutineEx},
+	{ L"PsSetCreateThreadNotifyRoutine",    (PVOID*)&g_fpPsSetCreateThreadNotifyRoutine },
+	{ L"PsRemoveCreateThreadNotifyRoutine", (PVOID*)&g_fpPsRemoveCreateThreadNotifyRoutine},
+	{ L"CmRegisterCallbackEx",              (PVOID*)&g_fpCmRegisterCallbackEx           },
+	{ L"CmUnRegisterCallback",              (PVOID*)&g_fpCmUnRegisterCallback           },
+	{ L"RtlInitUnicodeString",              (PVOID*)&g_fpRtlInitUnicodeString           },
 };
 
 NTSTATUS GetImportFunction(VOID)
 {
-    for (ULONG i = 0; i < RTL_NUMBER_OF(g_Imports); ++i) 
-    {
-        UNICODE_STRING u;
-        RtlInitUnicodeString(&u, g_Imports[i].FuncName);
+	NTSTATUS status = STATUS_SUCCESS;
+	UNICODE_STRING u;
+	PVOID pAddr = NULL;
 
-        PVOID p = MmGetSystemRoutineAddress(&u);
-        if (!p) 
-        {
-            DBG_ERROR("GetImportFunction, Get Failed(%s)", g_Imports[i].FuncName);
-            return STATUS_PROCEDURE_NOT_FOUND;
-        }
-        *g_Imports[i].FuncAddr = p;
-        DBG_INFO("GetImportFunction, Successed to Get %s(%lp)", g_Imports[i].FuncName, g_Imports[i].FuncAddr);
-    }
-    return STATUS_SUCCESS;
+	for (ULONG i = 0; i < RTL_NUMBER_OF(g_Imports); ++i)
+	{
+		RtlInitUnicodeString(&u, g_Imports[i].FuncName);
+
+		pAddr = MmGetSystemRoutineAddress(&u);
+		if (pAddr)
+		{
+			*g_Imports[i].FuncAddr = pAddr;
+		}
+		else
+		{
+			DBG_ERROR("GetImportFunction, Get Failed(%s)", g_Imports[i].FuncName);
+			status = STATUS_PROCEDURE_NOT_FOUND;
+			break;
+		}
+	}
+	return status;
 }

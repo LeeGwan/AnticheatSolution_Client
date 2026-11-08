@@ -1,4 +1,3 @@
 #pragma once
-
-NTSTATUS GuardNetInit(_In_ PDRIVER_OBJECT DriverObject);
+NTSTATUS GuardNetInit(_In_ PDEVICE_OBJECT DeviceObject);
 VOID GuardNetUninit(VOID);

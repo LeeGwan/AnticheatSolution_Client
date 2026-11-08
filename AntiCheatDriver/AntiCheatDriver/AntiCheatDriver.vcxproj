@@ -223,6 +223,9 @@
     <ClCompile Include="guard\guard_process.c" />
     <ClCompile Include="guard\guard_register.c" />
     <ClCompile Include="guard\guard_thread.c" />
+    <ClCompile Include="Lib\kstl_map.c" />
+    <ClCompile Include="Lib\kstl_queue.c" />
+    <ClCompile Include="Lib\kstl_tree.c" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\common\DebugLog.h" />
@@ -236,6 +239,10 @@
     <ClInclude Include="include\init.h" />
     <ClInclude Include="include\OSinfo.h" />
     <ClInclude Include="include\pch.h" />
+    <ClInclude Include="Lib\kstl_common.h" />
+    <ClInclude Include="Lib\kstl_map.h" />
+    <ClInclude Include="Lib\kstl_queue.h" />
+    <ClInclude Include="Lib\kstl_tree.h" />
     <ClInclude Include="resource.h" />
   </ItemGroup>
   <ItemGroup>

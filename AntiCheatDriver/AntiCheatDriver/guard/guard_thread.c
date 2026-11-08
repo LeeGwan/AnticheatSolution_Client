@@ -3,36 +3,33 @@
 
 static BOOLEAN g_bThreadRegistered = FALSE;
 
-
 static VOID ThreadNotifyRoutine(_In_ HANDLE TargetPid, _In_ HANDLE Tid, _In_ BOOLEAN Create);
 
 NTSTATUS GuardThreadInit(VOID)
 {
-	
 	NTSTATUS status = g_fpPsSetCreateThreadNotifyRoutine(ThreadNotifyRoutine);
-	if (!NT_SUCCESS(status))
+	if (status == STATUS_SUCCESS)
 	{
-		DBG_ERROR("GuardThreadInit, PsSetCreateThreadNotifyRoutine Failed(0x%08X)", status);
-		return status;
+		g_bThreadRegistered = TRUE;
 	}
-
-	g_bThreadRegistered = TRUE;
-	DBG_INFO("GuardThreadInit, Success");
-	return STATUS_SUCCESS;
+	else
+	{
+		DBG_ERROR("%s, PsSetCreateThreadNotifyRoutine Failed(0x%08X)", __FUNCTIONW__, status);
+	}
+	return status;
 }
 VOID GuardThreadUninit(VOID)
 {
 	if (g_bThreadRegistered)
 	{
 		NTSTATUS status = g_fpPsRemoveCreateThreadNotifyRoutine(ThreadNotifyRoutine);
-		if (!NT_SUCCESS(status))
+		if (status == STATUS_SUCCESS)
 		{
-			DBG_ERROR("GuardThreadUninit, PsRemoveCreateThreadNotifyRoutine Failed(0x%08X)", status);
+			g_bThreadRegistered = FALSE;
 		}
 		else
 		{
-			g_bThreadRegistered = FALSE;
-			DBG_INFO("GuardThreadUninit, Success");
+			DBG_ERROR("%s, PsRemoveCreateThreadNotifyRoutine Failed(0x%08X)", __FUNCTIONW__, status);
 		}
 	}
 }

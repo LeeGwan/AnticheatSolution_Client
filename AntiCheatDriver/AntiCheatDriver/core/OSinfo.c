@@ -31,17 +31,24 @@ BOOLEAN GetOsVersion(VOID)
 
 PCWSTR GetOsVersionName(VOID)
 {
+	PCWSTR pwszName = L"Unknown";
+
 	switch (g_OSVersion)
 	{
 		case WIN10:
 		{
-			return L"Windows 10";
+			pwszName = L"Windows 10";
+			break;
 		}
 		case WIN11:
 		{
-			return L"Windows 11";
+			pwszName = L"Windows 11";
+			break;
 		}
 		default:
-			return L"Unknown";
+		{
+			break;
+		}
 	}
+	return pwszName;
 }
