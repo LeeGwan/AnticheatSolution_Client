@@ -70,6 +70,10 @@ NTSTATUS InitializeDriver(_In_ PDRIVER_OBJECT DriverObject)
 							if (status == STATUS_SUCCESS)
 							{
 								status = GuardThreadInit();
+								if (status == STATUS_SUCCESS)
+								{
+									status = EventManagerInit(DriverObject);
+								}
 							}
 						}
 					}
@@ -78,7 +82,7 @@ NTSTATUS InitializeDriver(_In_ PDRIVER_OBJECT DriverObject)
 		}
 		else
 		{
-			DBG_ERROR("%s, Not Support This OS(%ws)", __FUNCTIONW__, GetOsVersionName());
+			DBG_ERROR("%s, Not Support This OS(%s)", __FUNCTIONW__, GetOsVersionName());
 			status = STATUS_NOT_SUPPORTED;
 		}
 	}
@@ -97,5 +101,6 @@ VOID UninitializeDriver(_In_ PDRIVER_OBJECT DriverObject)
 	GuardNetUninit();
 	GuardProcessUninit();
 	GuardThreadUninit();
+	ReleaseEventManager();
 	DeviceUninit(DriverObject);
 }

@@ -158,6 +158,17 @@
     <DriverSign>
       <FileDigestAlgorithm>sha256</FileDigestAlgorithm>
     </DriverSign>
+    <ClCompile>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+    </ClCompile>
+    <ClCompile>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)core;$(ProjectDir)include;$(ProjectDir)Event;$(ProjectDir)Lib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <DriverSign>
@@ -168,7 +179,7 @@
     </ClCompile>
     <ClCompile>
       <LanguageStandard_C>stdc17</LanguageStandard_C>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)core;$(ProjectDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)core;$(ProjectDir)include;$(ProjectDir)Event;$(ProjectDir)Lib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
@@ -182,7 +193,7 @@
     </ResourceCompile>
     <Link>
       <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Release|x64'">/INTEGRITYCHECK %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalDependencies Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(DDK_LIB_PATH)fwpkclnt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(DDK_LIB_PATH)fwpkclnt.lib;$(DDK_LIB_PATH)FltMgr.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM'">
@@ -217,6 +228,10 @@
     <ClCompile Include="core\init.c" />
     <ClCompile Include="core\main.c" />
     <ClCompile Include="core\OSinfo.c" />
+    <ClCompile Include="Event\EventDispatcher.c" />
+    <ClCompile Include="Event\EventManager.c" />
+    <ClCompile Include="Event\GuardEvent.c" />
+    <ClCompile Include="guard\guard_file.c" />
     <ClCompile Include="guard\guard_handle.c" />
     <ClCompile Include="guard\guard_image.c" />
     <ClCompile Include="guard\guard_net.c" />
@@ -229,6 +244,10 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\common\DebugLog.h" />
+    <ClInclude Include="Event\EventDispatcher.h" />
+    <ClInclude Include="Event\EventManager.h" />
+    <ClInclude Include="Event\GuardEvent.h" />
+    <ClInclude Include="include\guard_file.h" />
     <ClInclude Include="include\guard_handle.h" />
     <ClInclude Include="include\guard_image.h" />
     <ClInclude Include="include\guard_net.h" />

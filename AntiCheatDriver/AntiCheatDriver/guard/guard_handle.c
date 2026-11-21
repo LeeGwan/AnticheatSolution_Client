@@ -2,8 +2,43 @@
 
 static PVOID g_ObCallbackHandle = NULL;
 
-static OB_PREOP_CALLBACK_STATUS PobPreOperationCallback(_In_ PVOID RegistrationContext, _In_ POB_PRE_OPERATION_INFORMATION OperationInformation);
-static VOID PobPostOperationCallback(_In_ PVOID RegistrationContext, _In_ POB_POST_OPERATION_INFORMATION OperationInformation);
+// Process/thread handle pre-operation callback
+static OB_PREOP_CALLBACK_STATUS PobPreOperationCallback(_In_ PVOID RegistrationContext, _In_ POB_PRE_OPERATION_INFORMATION OperationInformation)
+{
+	UNREFERENCED_PARAMETER(RegistrationContext);
+
+	PEPROCESS targetProcess = NULL;
+	if (OperationInformation->ObjectType == *PsProcessType)
+	{
+		targetProcess = (PEPROCESS)OperationInformation->Object;
+	}
+	else if (OperationInformation->ObjectType == *PsThreadType)
+	{
+		targetProcess = g_fpPsGetThreadProcess((PETHREAD)OperationInformation->Object);
+	}
+
+	if (targetProcess && !OperationInformation->KernelHandle)
+	{
+		// TMP CODE
+		//PEPROCESS currentProcess = g_fpPsGetCurrentProcess();
+
+		//PUCHAR currentName = g_fpPsGetProcessImageFileName(currentProcess);
+		//PUCHAR targetName = g_fpPsGetProcessImageFileName(targetProcess);
+
+		/*DBG_DEBUG("PobPreOperationCallback, %hs(%llu) -> %hs(%llu)",
+			currentName, (ULONG64)g_fpPsGetProcessId(currentProcess),
+			targetName, (ULONG64)g_fpPsGetProcessId(targetProcess));*/
+	}
+
+	return OB_PREOP_SUCCESS;
+}
+
+static VOID PobPostOperationCallback(_In_ PVOID RegistrationContext, _In_ POB_POST_OPERATION_INFORMATION OperationInformation
+)
+{
+	UNREFERENCED_PARAMETER(RegistrationContext);
+	UNREFERENCED_PARAMETER(OperationInformation);
+}
 
 NTSTATUS GuardHandleInit(VOID)
 {
@@ -51,44 +86,8 @@ VOID GuardHandleUninit(VOID)
 	{
 		g_fpObUnRegisterCallbacks(g_ObCallbackHandle);
 		g_ObCallbackHandle = NULL;
-		DBG_DEBUG("GuardHandleUninit, Success");
+		DBG_DEBUG("%s, Success", __FUNCTIONW__);
 	}
 }
 
-// Process/thread handle pre-operation callback
-static OB_PREOP_CALLBACK_STATUS PobPreOperationCallback(_In_ PVOID RegistrationContext, _In_ POB_PRE_OPERATION_INFORMATION OperationInformation)
-{
-	UNREFERENCED_PARAMETER(RegistrationContext);
-
-	PEPROCESS targetProcess = NULL;
-	if (OperationInformation->ObjectType == *PsProcessType)
-	{
-		targetProcess = (PEPROCESS)OperationInformation->Object;
-	}
-	else if (OperationInformation->ObjectType == *PsThreadType)
-	{
-		targetProcess = g_fpPsGetThreadProcess((PETHREAD)OperationInformation->Object);
-	}
-
-	if (targetProcess && !OperationInformation->KernelHandle)
-	{
-		// TMP CODE
-		//PEPROCESS currentProcess = g_fpPsGetCurrentProcess();
-
-		//PUCHAR currentName = g_fpPsGetProcessImageFileName(currentProcess);
-		//PUCHAR targetName = g_fpPsGetProcessImageFileName(targetProcess);
-
-		/*DBG_DEBUG("PobPreOperationCallback, %hs(%llu) -> %hs(%llu)",
-			currentName, (ULONG64)g_fpPsGetProcessId(currentProcess),
-			targetName, (ULONG64)g_fpPsGetProcessId(targetProcess));*/
-	}
-	return OB_PREOP_SUCCESS;
-}
-
-static VOID PobPostOperationCallback(_In_ PVOID RegistrationContext, _In_ POB_POST_OPERATION_INFORMATION OperationInformation
-)
-{
-	UNREFERENCED_PARAMETER(RegistrationContext);
-	UNREFERENCED_PARAMETER(OperationInformation);
-}
 

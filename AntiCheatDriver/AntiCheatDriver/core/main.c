@@ -28,7 +28,7 @@ NTSTATUS DriverEntry(__in PDRIVER_OBJECT DriverObject, __in PUNICODE_STRING Regi
 	else
 	{
 		ReleaseDebugLog();
-		DbgPrint("%ws, DebugLogInit status(0x%08X)", __FUNCTIONW__, status);
+		DbgPrint("%s, DebugLogInit status(0x%08X)", __FUNCTIONW__, status);
 	}
 	return status;
 }
@@ -37,7 +37,6 @@ VOID DriverUnload(PDRIVER_OBJECT DriverObject)
 {
 	UninitializeDriver(DriverObject);
 
-	DBG_DEBUG("%s", __FUNCTIONW__);
 	ReleaseDebugLog();
 }
 

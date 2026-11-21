@@ -8,3 +8,5 @@
 #define KSTL_TAG_MAP		'mapK'
 #define KSTL_TAG_TREE		'treK'
 #define KSTL_TAG_DBG		'dbgK'
+
+#define KSTL_TAG_EVENT		'EVTK'

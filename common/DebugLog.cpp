@@ -1,8 +1,7 @@
 #ifdef _KERNEL_MODE
 #include "pch.h"
-#include "Lib/kstl_common.h"
-#include "Lib/kstl_queue.h"
-
+#include "kstl_common.h"
+#include "kstl_queue.h"
 
 static WCHAR* g_wszLogPath = NULL;
 static BOOLEAN			g_bCanMakeLogFile = FALSE;	// Can Make Log File
@@ -11,7 +10,7 @@ static HANDLE			g_hLogThread = NULL;
 
 static KSTL_QUEUE		g_LogQueue;					// CHAR* (UTF-8, 스레드가 해제)
 static KEVENT			g_LogEvent;
-static EX_RUNDOWN_REF	g_LogRundown;
+static EX_RUNDOWN_REF	g_LogMutex;
 static volatile LONG	g_bLogStop = FALSE;
 
 #else
@@ -51,12 +50,14 @@ void ReleaseDebugLog(_In_ VOID)
 	if (g_bCanMakeLogFile)
 	{
 		g_bCanMakeLogFile = FALSE;
-		ExWaitForRundownProtectionRelease(&g_LogRundown);	// 진행 중인 Push 완료 대기
+		ExWaitForRundownProtectionRelease(&g_LogMutex);	// 진행 중인 Push 완료 대기
 
 		InterlockedExchange(&g_bLogStop, TRUE);
+
 		KeSetEvent(&g_LogEvent, IO_NO_INCREMENT, FALSE);
-		NTSTATUS A= ZwWaitForSingleObject(g_hLogThread, FALSE, NULL);	// 남은 로그 기록 + 파일 닫기까지 대기
-		DBG_ERROR("%s, ZwWaitForSingleObject status(0x%08X)", __FUNCTIONW__, A);
+		NTSTATUS status= ZwWaitForSingleObject(g_hLogThread, FALSE, NULL);	// 남은 로그 기록 + 파일 닫기까지 대기
+		DBG_DEBUG("%s, ZwWaitForSingleObject status(0x%08X)", __FUNCTIONW__, status);
+
 		ZwClose(g_hLogThread);
 		g_hLogThread = NULL;
 
@@ -101,7 +102,7 @@ static NTSTATUS QueryRegistryValue(PUNICODE_STRING RegistryPath, PCWSTR pwszValu
 		RtlInitUnicodeString(&valueName, pwszValueName);
 		KeyValueInformationLen = sizeof(KEY_VALUE_PARTIAL_INFORMATION) + MAX_PATH * sizeof(WCHAR);
 		KeyValueInformation = (PKEY_VALUE_PARTIAL_INFORMATION)ExAllocatePool2(POOL_FLAG_NON_PAGED, KeyValueInformationLen, KSTL_TAG_DBG);
-		if (KeyValueInformation == NULL)
+		if (KeyValueInformation == 0)
 		{
 			ZwClose(hKey);
 			return STATUS_NO_MEMORY;
@@ -118,7 +119,7 @@ static NTSTATUS QueryRegistryValue(PUNICODE_STRING RegistryPath, PCWSTR pwszValu
 			ExFreePoolWithTag(KeyValueInformation, KSTL_TAG_DBG);
 			KeyValueInformationLen = resultLen;
 			KeyValueInformation = (PKEY_VALUE_PARTIAL_INFORMATION)ExAllocatePool2(POOL_FLAG_NON_PAGED, KeyValueInformationLen, KSTL_TAG_DBG);
-			if (KeyValueInformation == NULL)
+			if (KeyValueInformation == 0)
 			{
 				ZwClose(hKey);
 				return STATUS_NO_MEMORY;
@@ -159,16 +160,20 @@ static NTSTATUS QueryRegistryValue(PUNICODE_STRING RegistryPath, PCWSTR pwszValu
 }
 
 // "YYYY-MM-DD HH:MM:SS"
-static void GetTimeStr(WCHAR* wszBuf, size_t nBufSize)
+static void GetTimeStr(_In_ const LARGE_INTEGER* pSysTime, WCHAR* wszBuf, size_t nBufSize)
 {
-	LARGE_INTEGER sysTime, localTime;
+	LARGE_INTEGER localTime;
 	TIME_FIELDS   tf;
 
-	KeQuerySystemTime(&sysTime);
-	ExSystemTimeToLocalTime(&sysTime, &localTime);
+	ExSystemTimeToLocalTime((PLARGE_INTEGER)pSysTime, &localTime);
 	RtlTimeToTimeFields(&localTime, &tf);
 
-	RtlStringCchPrintfW(wszBuf, nBufSize, L"%02d-%02d-%02d %02d_%02d_%02d",
+	RtlStringCchPrintfExW(
+		wszBuf, nBufSize,       
+		NULL,                    
+		NULL,                    
+		0,                      
+		L"%02d-%02d-%02d %02d_%02d_%02d",
 		(int)tf.Year, (int)tf.Month, (int)tf.Day,
 		(int)tf.Hour, (int)tf.Minute, (int)tf.Second);
 }
@@ -232,17 +237,76 @@ static NTSTATUS WriteLog(_In_ HANDLE hFile, _In_reads_bytes_(cbData) PVOID pData
 	return ZwWriteFile(hFile, NULL, NULL, NULL, &ioStatus, pData, cbData, &offset, NULL);
 }
 
+typedef struct _LOG_ENTRY
+{
+	DBG_LEVEL		level;
+	LARGE_INTEGER	sysTime;
+	WCHAR*	pwszFmt;
+} LOG_ENTRY;
+
+static VOID OutputLogEntry(_In_ const LOG_ENTRY* pLogEntry)
+{
+	WCHAR	wszTime[32] = { 0 };
+	SIZE_T	cchFmt = 0;
+	SIZE_T	cchFull = 0;
+	SIZE_T	cchTotal = 0;
+	ULONG	nUtf8Len = 0;
+	WCHAR*	pwszFull = NULL;
+	CHAR*	pszUtf8 = NULL;
+
+	RtlStringCchLengthW(pLogEntry->pwszFmt, NTSTRSAFE_MAX_CCH, &cchFmt);
+	cchTotal = cchFmt + 128;
+
+	pwszFull = (WCHAR*)ExAllocatePool2(POOL_FLAG_NON_PAGED, cchTotal * sizeof(WCHAR), KSTL_TAG_DBG);
+	pszUtf8 = (CHAR*)ExAllocatePool2(POOL_FLAG_NON_PAGED, cchTotal * 3, KSTL_TAG_DBG);
+
+	if (pwszFull && pszUtf8)
+	{
+		// [LEVEL][Module][Time] msg
+		GetTimeStr(&pLogEntry->sysTime, wszTime, RTL_NUMBER_OF(wszTime));
+
+		RtlStringCchPrintfW(pwszFull, cchTotal, L"[%s][%s][%s] %s",
+			GetLevelStr(pLogEntry->level), DBG_MODULE_NAME, wszTime, pLogEntry->pwszFmt);
+
+		RtlStringCchCatW(pwszFull, cchTotal, L"\n");	// 남겨 둔 1칸에 줄바꿈
+
+		RtlStringCchLengthW(pwszFull, cchTotal, &cchFull);
+		RtlUnicodeToUTF8N(pszUtf8, (ULONG)(cchTotal * 3) - 1, &nUtf8Len,
+			pwszFull, (ULONG)(cchFull * sizeof(WCHAR)));
+
+		DbgPrint("%s", pszUtf8);
+
+		if (pLogEntry->level == DBG_LEVEL::DBG_LEVEL_DEBUG || pLogEntry->level == DBG_LEVEL::DBG_LEVEL_ERROR)
+		{
+			if (g_hDebugLogWrite)	// 파일 열기가 실패했을 수 있음
+			{
+				WriteLog(g_hDebugLogWrite, pszUtf8, nUtf8Len);
+			}
+		}
+	}
+
+	if (pLogEntry->pwszFmt)
+	{
+		ExFreePoolWithTag(pLogEntry->pwszFmt, KSTL_TAG_DBG);
+	}
+
+	if (pszUtf8)
+	{
+		ExFreePoolWithTag(pszUtf8, KSTL_TAG_DBG);
+	}
+	if (pwszFull)
+	{
+		ExFreePoolWithTag(pwszFull, KSTL_TAG_DBG);
+	}
+}
+
 static VOID DrainLogQueue(VOID)
 {
-	CHAR* pszData;
+	LOG_ENTRY entry;
 
-	while (KstlQueuePop(&g_LogQueue, &pszData))
+	while (KstlQueuePop(&g_LogQueue, &entry))
 	{
-		if (g_hDebugLogWrite)	// 파일 열기가 실패했을 수 있음
-		{
-			WriteLog(g_hDebugLogWrite, pszData, (ULONG)strlen(pszData));
-		}
-		ExFreePoolWithTag(pszData, KSTL_TAG_DBG);
+		OutputLogEntry(&entry);
 	}
 }
 
@@ -267,7 +331,7 @@ VOID DebugLogWriteThreadRoutine(_In_ PVOID Context)
 		g_hDebugLogWrite = NULL;
 	}
 
-	DbgPrint("%ws, Thread Finished", __FUNCTIONW__);
+	DBG_DEBUG("%s, Thread Finished", __FUNCTIONW__);
 	return;
 }
 
@@ -305,11 +369,11 @@ NTSTATUS DebugLogInit(_In_ PDRIVER_OBJECT DriverObject, _In_ PUNICODE_STRING Reg
 				{
 					RtlStringCbCatW(g_wszLogPath, nKeyValueInformationLen, L"\\" DBG_MODULE_NAME L".log");
 
-					status = KstlQueueInit(&g_LogQueue, sizeof(CHAR*));
+					status = KstlQueueInit(&g_LogQueue, sizeof(LOG_ENTRY));
 					if (status == STATUS_SUCCESS)
 					{
 						KeInitializeEvent(&g_LogEvent, SynchronizationEvent, FALSE);
-						ExInitializeRundownProtection(&g_LogRundown);
+						ExInitializeRundownProtection(&g_LogMutex);
 						g_bLogStop = FALSE;
 
 						InitializeObjectAttributes(&threadAttr, NULL, OBJ_KERNEL_HANDLE, NULL, NULL);
@@ -340,66 +404,50 @@ NTSTATUS DebugLogInit(_In_ PDRIVER_OBJECT DriverObject, _In_ PUNICODE_STRING Reg
 
 void ShowDebugLog(_In_ DBG_LEVEL level, _In_ const wchar_t* fmt, ...)
 {
-	WCHAR   wszTimeBuf[200] = { 0, };
-	SIZE_T  nFmtSize = 0;
-	SIZE_T  nModuleNameSize = 0;
-	SIZE_T  nTotalSize = 0;
-	SIZE_T  cbFullBuf = 0;
-	SIZE_T  cbUtf8Buf = 0;
-	WCHAR* pwszFullBuf = NULL;
-	CHAR* pszBufUTF8 = NULL;
-	ULONG   nUtf8Len = 0;
-	WCHAR* pwszEnd = NULL;
-	SIZE_T  cchRemain = 0;
-	SIZE_T  cchFull = 0;
-	va_list args;
+	NTSTATUS	status;
+	LOG_ENTRY	Logentry = { level };
+	BOOLEAN		bQueued = FALSE;
+	SIZE_T		nArgsSize = wcslen(fmt) + 1024;
+	va_list		args;
 
-	RtlStringCchLengthW(fmt, NTSTRSAFE_MAX_CCH, &nFmtSize);
-	RtlStringCchLengthW(DBG_MODULE_NAME, NTSTRSAFE_MAX_CCH, &nModuleNameSize);
+	KeQuerySystemTime(&Logentry.sysTime);
 
-	nTotalSize = nFmtSize + nModuleNameSize + sizeof(wszTimeBuf);
-	cbFullBuf = nTotalSize * sizeof(WCHAR);
-	cbUtf8Buf = nTotalSize * 3;
-
-	pwszFullBuf = (WCHAR*)ExAllocatePool2(POOL_FLAG_NON_PAGED, cbFullBuf, KSTL_TAG_DBG);
-	pszBufUTF8 = (CHAR*)ExAllocatePool2(POOL_FLAG_NON_PAGED, cbUtf8Buf, KSTL_TAG_DBG);
-
-	if (pwszFullBuf && pszBufUTF8)
+	Logentry.pwszFmt = (WCHAR*)ExAllocatePool2(POOL_FLAG_NON_PAGED, nArgsSize * sizeof(WCHAR), KSTL_TAG_DBG);
+	if (Logentry.pwszFmt != NULL)
 	{
-		// [LEVEL][Module][Time] msg
-		GetTimeStr(wszTimeBuf, RTL_NUMBER_OF(wszTimeBuf));
-		RtlStringCchPrintfExW(pwszFullBuf, nTotalSize, &pwszEnd, &cchRemain, 0,
-			L"[%s][%s][%s] ", GetLevelStr(level), DBG_MODULE_NAME, wszTimeBuf);
-
 		va_start(args, fmt);
-		RtlStringCchVPrintfW(pwszEnd, cchRemain - 1, fmt, args);
+		status = RtlStringCchVPrintfW(Logentry.pwszFmt, nArgsSize, fmt, args);
 		va_end(args);
 
-		RtlStringCchCatW(pwszFullBuf, nTotalSize, L"\n");	// 남겨 둔 1칸에 줄바꿈
-
-		RtlStringCchLengthW(pwszFullBuf, nTotalSize, &cchFull);
-		RtlUnicodeToUTF8N(pszBufUTF8, (ULONG)cbUtf8Buf - 1, &nUtf8Len,
-			pwszFullBuf, (ULONG)(cchFull * sizeof(WCHAR)));
-		DbgPrint("%s", pszBufUTF8);
-
-		if (level == DBG_LEVEL::DBG_LEVEL_DEBUG || level == DBG_LEVEL::DBG_LEVEL_ERROR)
+		if (status == STATUS_SUCCESS)
 		{
-			if (g_bCanMakeLogFile && ExAcquireRundownProtection(&g_LogRundown))
+			if (g_bCanMakeLogFile && ExAcquireRundownProtection(&g_LogMutex))
 			{
-				if (KstlQueuePush(&g_LogQueue, &pszBufUTF8) == STATUS_SUCCESS)
+				if (KstlQueuePush(&g_LogQueue, &Logentry) == STATUS_SUCCESS)
 				{
-					pszBufUTF8 = NULL;
 					KeSetEvent(&g_LogEvent, IO_NO_INCREMENT, FALSE);
+					bQueued = TRUE;
 				}
-				ExReleaseRundownProtection(&g_LogRundown);
+				ExReleaseRundownProtection(&g_LogMutex);
+			}
+
+			if (!bQueued)
+			{
+				if (KeGetCurrentIrql() == PASSIVE_LEVEL)
+				{
+					OutputLogEntry(&Logentry);
+				}
+				else
+				{
+					ExFreePoolWithTag(Logentry.pwszFmt, KSTL_TAG_DBG);
+				}
 			}
 		}
+		else
+		{
+			ExFreePoolWithTag(Logentry.pwszFmt, KSTL_TAG_DBG);
+		}
 	}
-
-	if (pszBufUTF8)
-		ExFreePoolWithTag(pszBufUTF8, KSTL_TAG_DBG);
-	if (pwszFullBuf)
-		ExFreePoolWithTag(pwszFullBuf, KSTL_TAG_DBG);
 }
 
 

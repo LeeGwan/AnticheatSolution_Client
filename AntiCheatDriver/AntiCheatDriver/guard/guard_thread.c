@@ -3,7 +3,13 @@
 
 static BOOLEAN g_bThreadRegistered = FALSE;
 
-static VOID ThreadNotifyRoutine(_In_ HANDLE TargetPid, _In_ HANDLE Tid, _In_ BOOLEAN Create);
+static VOID ThreadNotifyRoutine(_In_ HANDLE TargetPid, _In_ HANDLE Tid, _In_ BOOLEAN Create)
+{
+	// TMP CODE
+	UNREFERENCED_PARAMETER(TargetPid);
+	UNREFERENCED_PARAMETER(Tid);
+	UNREFERENCED_PARAMETER(Create);
+}
 
 NTSTATUS GuardThreadInit(VOID)
 {
@@ -16,6 +22,7 @@ NTSTATUS GuardThreadInit(VOID)
 	{
 		DBG_ERROR("%s, PsSetCreateThreadNotifyRoutine Failed(0x%08X)", __FUNCTIONW__, status);
 	}
+
 	return status;
 }
 VOID GuardThreadUninit(VOID)
@@ -34,10 +41,3 @@ VOID GuardThreadUninit(VOID)
 	}
 }
 
-static VOID ThreadNotifyRoutine(_In_ HANDLE TargetPid, _In_ HANDLE Tid, _In_ BOOLEAN Create)
-{
-	// TMP CODE
-	UNREFERENCED_PARAMETER(TargetPid);
-	UNREFERENCED_PARAMETER(Tid);
-	UNREFERENCED_PARAMETER(Create);
-}

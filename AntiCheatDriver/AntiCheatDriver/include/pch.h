@@ -14,6 +14,10 @@
 #include "guard_process.h"
 #include "guard_thread.h"
 #include "guard_register.h"
+#include "guard_file.h"
+
+#include "EventManager.h"
+
 #include "init.h"
 #include "../../common/DebugLog.h"
 

@@ -2,10 +2,6 @@
 
 static BOOLEAN g_bImageNotifyRegistered = FALSE;
 
-static VOID LoadImageNotifyRoutine(_In_opt_ PUNICODE_STRING FullImageName, _In_ HANDLE ProcessId, _In_ PIMAGE_INFO ImageInfo);
-static const char* SigLevelToStr(UCHAR level);
-static const char* SigTypeToStr(UCHAR type);
-
 static const char* SigLevelToStr(UCHAR level)
 {
 	const char* pszName = "UNKNOWN";
@@ -49,7 +45,38 @@ static const char* SigTypeToStr(UCHAR type)
 		case SeImageSignaturePplMitigated:      pszName = "PplMitigated";     break;
 		default:                                break;
 	}
+
 	return pszName;
+}
+
+static VOID LoadImageNotifyRoutine(_In_opt_ PUNICODE_STRING FullImageName, _In_ HANDLE ProcessId, _In_ PIMAGE_INFO ImageInfo)
+{
+	UNREFERENCED_PARAMETER(FullImageName);
+	UNREFERENCED_PARAMETER(ProcessId);
+	UNREFERENCED_PARAMETER(ImageInfo);
+	/*UCHAR uszSigLevel = (UCHAR)ImageInfo->ImageSignatureLevel;
+	UCHAR uszSigType = (UCHAR)ImageInfo->ImageSignatureType;
+	if (ImageInfo->SystemModeImage)
+	{
+		// Driver Monitoring
+		// TMP CODE
+		DBG_DEBUG("%s, Kernel %s Base(%p) Size(0x%llX) SigLevel(%u:%hs) SigType(%u:%hs)",
+			__FUNCTIONW__,
+			FullImageName->Buffer, ImageInfo->ImageBase, (ULONG64)ImageInfo->ImageSize,
+			uszSigLevel, SigLevelToStr(uszSigLevel),
+			uszSigType, SigTypeToStr(uszSigType));
+	}
+	else
+	{
+		// User-Mode Monitoring
+		// TMP CODE
+		DBG_DEBUG("%s, User Pid(%Iu) %s Base(%p) Size(0x%llX) SigLevel(%u:%hs) SigType(%u:%hs)",
+			__FUNCTIONW__,
+			(ULONG_PTR)ProcessId,
+			FullImageName->Buffer, ImageInfo->ImageBase, (ULONG64)ImageInfo->ImageSize,
+			uszSigLevel, SigLevelToStr(uszSigLevel),
+			uszSigType, SigTypeToStr(uszSigType));
+	}*/
 }
 
 NTSTATUS GuardImageInit(VOID)
@@ -71,40 +98,14 @@ VOID GuardImageUninit(VOID)
 	if (g_bImageNotifyRegistered)
 	{
 		NTSTATUS status = g_fpPsRemoveLoadImageNotifyRoutine(LoadImageNotifyRoutine);
-		if (status != STATUS_SUCCESS)
+		if (status == STATUS_SUCCESS)
 		{
-			DBG_ERROR("%s, PsRemoveLoadImageNotifyRoutine Failed(0x%08X)", __FUNCTIONW__, status);
+			g_bImageNotifyRegistered = FALSE;
 		}
 		else
 		{
-			g_bImageNotifyRegistered = FALSE;
+			DBG_ERROR("%s, PsRemoveLoadImageNotifyRoutine Failed(0x%08X)", __FUNCTIONW__, status);
 		}
 	}
 }
 
-static VOID LoadImageNotifyRoutine(_In_opt_ PUNICODE_STRING FullImageName, _In_ HANDLE ProcessId, _In_ PIMAGE_INFO ImageInfo)
-{
-	 UCHAR uszSigLevel = (UCHAR)ImageInfo->ImageSignatureLevel;
-	 UCHAR uszSigType = (UCHAR)ImageInfo->ImageSignatureType;
-	if (ImageInfo->SystemModeImage)
-	{
-	     // Driver Monitoring
-	     // TMP CODE
-	    DBG_DEBUG("%s, Kernel %wZ Base(%p) Size(0x%llX) SigLevel(%u:%hs) SigType(%u:%hs)",
-			__FUNCTIONW__,
-	        FullImageName, ImageInfo->ImageBase, (ULONG64)ImageInfo->ImageSize,
-	        uszSigLevel, SigLevelToStr(uszSigLevel),
-	        uszSigType, SigTypeToStr(uszSigType));
-	}
-	else
-	{
-	     // User-Mode Monitoring
-	     // TMP CODE
-	    DBG_DEBUG("%s, User Pid(%Iu) %wZ Base(%p) Size(0x%llX) SigLevel(%u:%hs) SigType(%u:%hs)",
-			__FUNCTIONW__,
-	        (ULONG_PTR)ProcessId,
-	        FullImageName, ImageInfo->ImageBase, (ULONG64)ImageInfo->ImageSize,
-	        uszSigLevel, SigLevelToStr(uszSigLevel),
-	        uszSigType, SigTypeToStr(uszSigType));
-	}
-}

@@ -38,6 +38,9 @@
     <Filter Include="Source Files\Lib">
       <UniqueIdentifier>{5d04d758-6090-45c2-a456-e6ad7dc2735b}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\Event">
+      <UniqueIdentifier>{a0c0ee76-519d-46da-bbb7-daae8d848253}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <Inf Include="AntiCheatDriver.inf">
@@ -86,6 +89,18 @@
     </ClCompile>
     <ClCompile Include="Lib\kstl_tree.c">
       <Filter>Source Files\Lib</Filter>
+    </ClCompile>
+    <ClCompile Include="guard\guard_file.c">
+      <Filter>Source Files\guard</Filter>
+    </ClCompile>
+    <ClCompile Include="Event\EventManager.c">
+      <Filter>Source Files\Event</Filter>
+    </ClCompile>
+    <ClCompile Include="Event\EventDispatcher.c">
+      <Filter>Source Files\Event</Filter>
+    </ClCompile>
+    <ClCompile Include="Event\GuardEvent.c">
+      <Filter>Source Files\Event</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -136,6 +151,18 @@
     </ClInclude>
     <ClInclude Include="Lib\kstl_tree.h">
       <Filter>Source Files\Lib</Filter>
+    </ClInclude>
+    <ClInclude Include="include\guard_file.h">
+      <Filter>Source Files\include</Filter>
+    </ClInclude>
+    <ClInclude Include="Event\EventManager.h">
+      <Filter>Source Files\Event</Filter>
+    </ClInclude>
+    <ClInclude Include="Event\EventDispatcher.h">
+      <Filter>Source Files\Event</Filter>
+    </ClInclude>
+    <ClInclude Include="Event\GuardEvent.h">
+      <Filter>Source Files\Event</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
