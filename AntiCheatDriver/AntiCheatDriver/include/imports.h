@@ -1,6 +1,6 @@
 #pragma once
 
-// Typedefs Function 
+// 커널 함수 포인터 
 
 typedef NTSTATUS(NTAPI* FP_IoCreateDevice)(
     _In_      PDRIVER_OBJECT  DriverObject,
@@ -99,6 +99,6 @@ typedef VOID(NTAPI* FP_RtlInitUnicodeString)(
     _Out_       PUNICODE_STRING       DestinationString,
     _In_opt_    PCWSTR                SourceString
     );
-// Resolve imported function addresses
+// 커널 함수 주소 가져오기
 
 NTSTATUS GetImportFunction(VOID);

@@ -1,6 +1,6 @@
 #pragma once
 
-// FIFO queue, elements are copied in/out, no size limit. Ops: IRQL <= DISPATCH_LEVEL
+// FIFO ť
 typedef struct _KSTL_QUEUE
 {
 	LIST_ENTRY			Head;

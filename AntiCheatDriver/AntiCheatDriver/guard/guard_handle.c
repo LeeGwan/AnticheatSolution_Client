@@ -1,8 +1,8 @@
 #include "pch.h"
 
-static PVOID g_ObCallbackHandle = NULL;
+static PVOID g_ObCallbackHandle = NULL;	// 핸들 콜백 등록 핸들 (해제용)
 
-// Process/thread handle pre-operation callback
+// 핸들 생성/복제 전 콜백
 static OB_PREOP_CALLBACK_STATUS PobPreOperationCallback(_In_ PVOID RegistrationContext, _In_ POB_PRE_OPERATION_INFORMATION OperationInformation)
 {
 	UNREFERENCED_PARAMETER(RegistrationContext);
@@ -17,6 +17,7 @@ static OB_PREOP_CALLBACK_STATUS PobPreOperationCallback(_In_ PVOID RegistrationC
 		targetProcess = g_fpPsGetThreadProcess((PETHREAD)OperationInformation->Object);
 	}
 
+	// 커널 핸들은 제외
 	if (targetProcess && !OperationInformation->KernelHandle)
 	{
 		// TMP CODE
@@ -40,6 +41,13 @@ static VOID PobPostOperationCallback(_In_ PVOID RegistrationContext, _In_ POB_PO
 	UNREFERENCED_PARAMETER(OperationInformation);
 }
 
+/**
+ * @details ObRegisterCallbacks로 프로세스/스레드 핸들 생성·복제 콜백을 등록합니다.
+ * @return NTSTATUS 성공 시 STATUS_SUCCESS
+ * @warning Altitude 321234가 겹치면 321235로 한 번 더 시도합니다.
+ * @see GuardHandleUninit()
+ * @author 이관호 (2026-10-17) 최초 작성
+ */
 NTSTATUS GuardHandleInit(VOID)
 {
 	NTSTATUS status;
@@ -80,6 +88,11 @@ NTSTATUS GuardHandleInit(VOID)
 	return status;
 }
 
+/**
+ * @details 등록한 핸들 콜백을 해제합니다.
+ * @see GuardHandleInit()
+ * @author 이관호 (2026-10-17) 최초 작성
+ */
 VOID GuardHandleUninit(VOID)
 {
 	if (g_ObCallbackHandle)

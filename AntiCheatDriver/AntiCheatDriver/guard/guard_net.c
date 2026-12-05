@@ -13,15 +13,22 @@
 #include "EventDispatcher.h"
 DEFINE_GUID(GUID_CALLOUT_INSPECTION, 0x7a1b2c3d, 0x4e5f, 0x6071, 0x82, 0x93, 0xa4, 0xb5, 0xc6, 0xd7, 0xe8, 0xf9); // 추후 연구 필요 msdn 기준 겹치면 문제 발생
 
-static BOOLEAN g_bNetRegistered = FALSE;
-static HANDLE g_hEngine = NULL;
-static UINT32 g_CallOutId = 0;
+static BOOLEAN g_bNetRegistered = FALSE;	// 콜아웃 등록 여부
+static HANDLE g_hEngine = NULL;				// WFP 엔진 핸들
+static UINT32 g_CallOutId = 0;				// 등록한 콜아웃 ID (해제용)
 
+/**
+ * @details 사설 IPv4 대역(10/8, 172.16/12, 192.168/16)인지 확인합니다.
+ * @param[in] Ip IPv4 주소 (호스트 바이트 순서)
+ * @return BOOLEAN 사설 대역이면 TRUE
+ * @see FwpsCalloutClassifyFn3()
+ * @author 이관호 (2026-10-17) 최초 작성
+ */
 static BOOLEAN IsPrivateIpv4(UINT32 Ip)
 {
-	return ((Ip & 0xFF000000) == 0x0A000000) ||   // 10.0.0.0/8
-		((Ip & 0xFFF00000) == 0xAC100000) ||   // 172.16.0.0/12
-		((Ip & 0xFFFF0000) == 0xC0A80000);     // 192.168.0.0/16
+	return ((Ip & 0xFF000000) == 0x0A000000) ||	// 10.0.0.0/8
+		((Ip & 0xFFF00000) == 0xAC100000) ||	// 172.16.0.0/12
+		((Ip & 0xFFFF0000) == 0xC0A80000);		// 192.168.0.0/16
 }
 
 void FwpsCalloutClassifyFn3(
@@ -39,8 +46,8 @@ void FwpsCalloutClassifyFn3(
 	UNREFERENCED_PARAMETER(filter);
 	UNREFERENCED_PARAMETER(flowContext);
 
-
 	UINT32 RemoteIp = inFixedValues->incomingValue[FWPS_FIELD_ALE_AUTH_CONNECT_V4_IP_REMOTE_ADDRESS].value.uint32;
+	// 외부 IP만 기록
 	if (IsPrivateIpv4(RemoteIp) == FALSE)
 	{
 		PAC_EVENT_NET pac_event_net = (PAC_EVENT_NET)ExAllocatePool2(POOL_FLAG_NON_PAGED, sizeof(AC_EVENT_NET), KSTL_TAG_EVENT);
@@ -48,7 +55,6 @@ void FwpsCalloutClassifyFn3(
 		{
 			pac_event_net->Pid = inMetaValues->processId;
 			pac_event_net->Protocol = inFixedValues->incomingValue[FWPS_FIELD_ALE_AUTH_CONNECT_V4_IP_PROTOCOL].value.uint8; // IPPROTO_TCP(6), IPPROTO_UDP(17) ...
-			//IPPROTO_UDP
 			pac_event_net->LocalIp = inFixedValues->incomingValue[FWPS_FIELD_ALE_AUTH_CONNECT_V4_IP_LOCAL_ADDRESS].value.uint32;
 			pac_event_net->LocalPort = inFixedValues->incomingValue[FWPS_FIELD_ALE_AUTH_CONNECT_V4_IP_LOCAL_PORT].value.uint16;
 
@@ -69,6 +75,7 @@ void FwpsCalloutClassifyFn3(
 				}
 			}
 
+			// 해당 콜백 정보 이벤트 스레드에게 전달
 			PAC_EVENT pac_event = AcAllocEvent(AC_EVT_NET);
 			if (pac_event)
 			{
@@ -105,6 +112,14 @@ NTSTATUS FwpsCalloutNotifyFn3(
 	return STATUS_SUCCESS;
 }
 
+/**
+ * @details WFP 콜아웃과 필터를 등록합니다.
+ * @param[in] DeviceObject 콜아웃 등록용 디바이스 객체
+ * @return NTSTATUS 성공 시 STATUS_SUCCESS
+ * @warning 실패하면 등록한 것 해제
+ * @see GuardNetInit(), GuardNetUninit()
+ * @author 이관호 (2026-10-17) 최초 작성
+ */
 static NTSTATUS GuardNetRegister(_In_ PDEVICE_OBJECT DeviceObject)
 {
 	NTSTATUS status;
@@ -115,6 +130,7 @@ static NTSTATUS GuardNetRegister(_In_ PDEVICE_OBJECT DeviceObject)
 	WCHAR wszName[] = L"IP Blocklist";
 	WCHAR description[] = L"AntiCheat Block the IP";
 
+	// 1. 콜아웃 등록
 	CallOut3.calloutKey = GUID_CALLOUT_INSPECTION;
 	CallOut3.classifyFn = FwpsCalloutClassifyFn3;
 	CallOut3.notifyFn = FwpsCalloutNotifyFn3;
@@ -124,6 +140,7 @@ static NTSTATUS GuardNetRegister(_In_ PDEVICE_OBJECT DeviceObject)
 	{
 		g_bNetRegistered = TRUE;
 
+		// 2. WFP 엔진 열기
 		session.displayData.name = wszName;
 		session.displayData.description = description;
 		session.flags = FWPM_SESSION_FLAG_DYNAMIC;
@@ -131,6 +148,7 @@ static NTSTATUS GuardNetRegister(_In_ PDEVICE_OBJECT DeviceObject)
 		status = FwpmEngineOpen0(NULL, RPC_C_AUTHN_WINNT, NULL, &session, &g_hEngine);
 		if (status == STATUS_SUCCESS)
 		{
+			// 3. 콜아웃 추가
 			CallOut0.calloutKey = GUID_CALLOUT_INSPECTION;
 			CallOut0.displayData.name = wszName;
 			CallOut0.displayData.description = description;
@@ -139,6 +157,7 @@ static NTSTATUS GuardNetRegister(_In_ PDEVICE_OBJECT DeviceObject)
 			status = FwpmCalloutAdd0(g_hEngine, &CallOut0, NULL, NULL);
 			if (status == STATUS_SUCCESS)
 			{
+				// 4. 필터 추가
 				filter.layerKey = FWPM_LAYER_ALE_AUTH_CONNECT_V4;
 				filter.displayData.name = wszName;
 				filter.displayData.description = description;
@@ -174,6 +193,13 @@ static NTSTATUS GuardNetRegister(_In_ PDEVICE_OBJECT DeviceObject)
 	return status;
 }
 
+/**
+ * @details 네트워크 감시를 시작합니다.
+ * @param[in] DeviceObject 콜아웃 등록용 디바이스 객체
+ * @return NTSTATUS 성공 시 STATUS_SUCCESS
+ * @see GuardNetRegister(), GuardNetUninit()
+ * @author 이관호 (2026-10-17) 최초 작성
+ */
 NTSTATUS GuardNetInit(_In_ PDEVICE_OBJECT DeviceObject)
 {
 	NTSTATUS status;
@@ -181,12 +207,17 @@ NTSTATUS GuardNetInit(_In_ PDEVICE_OBJECT DeviceObject)
 	status = GuardNetRegister(DeviceObject);
 	if (status == STATUS_SUCCESS)
 	{
-		// Load policy
+		// TODO: 정책 로드
 	}
 
 	return status;
 }
 
+/**
+ * @details WFP 엔진을 닫고 콜아웃 등록을 해제합니다.
+ * @see GuardNetInit()
+ * @author 이관호 (2026-10-17) 최초 작성
+ */
 VOID GuardNetUninit(VOID)
 {
 	if (g_hEngine)

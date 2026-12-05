@@ -1,6 +1,6 @@
 #pragma once
 
-// System Header
+// 시스템 헤더
 #include <ntifs.h>
 #include <ntstrsafe.h>
 #include <stdarg.h>
@@ -21,9 +21,9 @@
 #include "init.h"
 #include "../../common/DebugLog.h"
 
-extern OS_VER							g_OSVersion;
+extern OS_VER							g_OSVersion;	// 현재 OS 버전
 
-//Import Func List
+// 커널 함수 목록
 extern FP_IoCreateDevice					g_fpIoCreateDevice;
 extern FP_IoDeleteDevice					g_fpIoDeleteDevice;
 extern FP_IoCreateSymbolicLink				g_fpIoCreateSymbolicLink;

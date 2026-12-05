@@ -5,14 +5,21 @@
 #include "EventDispatcher.h"
 #include "../../common/DebugLog.h"
 
-static HANDLE g_hEventDispatcherThread = NULL;
-static KSTL_QUEUE g_EventDispatcherQueue;
-static KEVENT g_EventDispatcherEvent;
-static EX_RUNDOWN_REF	g_EventDispatcherMutex;
-static volatile LONG	g_bEventDispatcherStop = FALSE;
+static HANDLE				g_hEventDispatcherThread	= NULL;		// 디스패처 스레드 핸들
+static KSTL_QUEUE			g_EventDispatcherQueue;					// 이벤트 큐 (PAC_EVENT)
+static KEVENT				g_EventDispatcherEvent;					// 디스패처 스레드 깨우는 이벤트
+static EX_RUNDOWN_REF		g_EventDispatcherMutex;					// 종료 시 진행 중인 Push 대기용
+static volatile LONG		g_bEventDispatcherStop		= FALSE;	// 디스패처 스레드 종료 신호
 
-#define MAX_IPV4_ADDRESS_LENGTH 16
+#define MAX_IPV4_ADDRESS_LENGTH 16	// "255.255.255.255" + NULL
 
+/**
+ * @details 네트워크 이벤트를 로그로 출력하고 이벤트 데이터를 해제합니다.
+ * @param[in] pac_event 처리할 이벤트 (AC_EVT_NET)
+ * @return NTSTATUS IP 문자열 변환 결과
+ * @see DispatchEvent()
+ * @author 이관호 (2026-11-21) 최초 작성
+ */
 static NTSTATUS NetEvent(_In_ PAC_EVENT pac_event)
 {
 	NTSTATUS status;
@@ -60,6 +67,13 @@ static NTSTATUS NetEvent(_In_ PAC_EVENT pac_event)
 
 	return status;
 }
+/**
+ * @details 프로세스 이벤트를 로그로 출력하고 이벤트 데이터를 해제합니다.
+ * @param[in] pac_event 처리할 이벤트 (AC_EVT_PROCESS)
+ * @return NTSTATUS 항상 STATUS_SUCCESS
+ * @see DispatchEvent()
+ * @author 이관호 (2026-11-21) 최초 작성
+ */
 static NTSTATUS ProcessEvent(_In_ PAC_EVENT pac_event)
 {
 	NTSTATUS status = STATUS_SUCCESS;
@@ -84,6 +98,14 @@ static NTSTATUS ProcessEvent(_In_ PAC_EVENT pac_event)
 	ExFreePoolWithTag(pac_event_pro, KSTL_TAG_EVENT);
 	return status;
 }
+/**
+ * @details 이벤트 타입에 맞는 처리 함수를 호출합니다.
+ * @param[in] pac_event 처리할 이벤트
+ * @return NTSTATUS 처리 함수 결과
+ * @warning 이벤트 데이터(Event)는 처리 함수에서 해제하고, pac_event는 호출자가 해제합니다.
+ * @see EventDispatcherThread()
+ * @author 이관호 (2026-11-21) 최초 작성
+ */
 NTSTATUS DispatchEvent(_In_ PAC_EVENT pac_event)
 {
 	NTSTATUS status = STATUS_SUCCESS;
@@ -111,12 +133,19 @@ NTSTATUS DispatchEvent(_In_ PAC_EVENT pac_event)
 	}
 	return status;
 }
-// Test Code
+/**
+ * @details 이벤트 처리 스레드입니다. 이벤트가 오면 큐를 비우며 처리하고, 종료 신호를 받으면 끝냅니다.
+ * @param[in] Context 사용 안 함
+ * @see SendEventToDispatcher(), DispatchEvent()
+ * @author 이관호 (2026-11-21) 최초 작성
+ */
+// 테스트 코드
 static VOID EventDispatcherThread(_In_ PVOID Context)
 {
 	UNREFERENCED_PARAMETER(Context);
 	PAC_EVENT pac_event;
 
+	// 이벤트 대기 후 큐 처리, 종료 신호면 탈출
 	for (;;)
 	{
 		KeWaitForSingleObject(&g_EventDispatcherEvent, Executive, KernelMode, FALSE, NULL);
@@ -137,11 +166,19 @@ static VOID EventDispatcherThread(_In_ PVOID Context)
 	return;
 }
 
+/**
+ * @details 이벤트 큐와 이벤트 처리 스레드를 준비합니다.
+ * @param[in] DriverObject 드라이버 객체 (스레드 생성용)
+ * @return NTSTATUS 성공 시 STATUS_SUCCESS
+ * @see ReleaseEventDispatcher()
+ * @author 이관호 (2026-11-21) 최초 작성
+ */
 NTSTATUS EventDispatcherInit(_In_ PDRIVER_OBJECT DriverObject)
 {
 	NTSTATUS status = STATUS_SUCCESS;
 	OBJECT_ATTRIBUTES EventDispatcherAttr;
 
+	// 큐 원소는 PAC_EVENT 포인터
 	status = KstlQueueInit(&g_EventDispatcherQueue, sizeof(PVOID));
 	if (status == STATUS_SUCCESS)
 	{
@@ -157,16 +194,23 @@ NTSTATUS EventDispatcherInit(_In_ PDRIVER_OBJECT DriverObject)
 	return status;
 }
 
+/**
+ * @details 진행 중인 Push가 끝나길 기다린 뒤 스레드를 종료하고 큐를 해제합니다.
+ * @return NTSTATUS 스레드 종료 대기 결과
+ * @see EventDispatcherInit()
+ * @author 이관호 (2026-11-21) 최초 작성
+ */
 NTSTATUS ReleaseEventDispatcher(_In_ VOID)
 {
 	NTSTATUS status;
 	// 진행 중인 Push 완료 대기
 	ExWaitForRundownProtectionRelease(&g_EventDispatcherMutex);
 
+	// 스레드에 종료 신호
 	InterlockedExchange(&g_bEventDispatcherStop, TRUE);
 	KeSetEvent(&g_EventDispatcherEvent, IO_NO_INCREMENT, FALSE);
 
-	// 남은 로그 기록 + 파일 닫기까지 대기
+	// 남은 이벤트 처리 + 스레드 종료까지 대기
 	status = ZwWaitForSingleObject(g_hEventDispatcherThread, FALSE, NULL);
 	DBG_DEBUG("%s, ZwWaitForSingleObject status(0x%08X)", __FUNCTIONW__, status);
 
@@ -177,6 +221,12 @@ NTSTATUS ReleaseEventDispatcher(_In_ VOID)
 	
 	return status;
 }
+/**
+ * @details 이벤트를 큐에 넣고 이벤트 처리 스레드를 깨웁니다.
+ * @param[in] pac_event 보낼 이벤트 (처리 후 디스패처 스레드가 해제)
+ * @see EventDispatcherThread()
+ * @author 이관호 (2026-11-21) 최초 작성
+ */
 VOID SendEventToDispatcher(_In_ PAC_EVENT pac_event)
 {
 	ExAcquireRundownProtection(&g_EventDispatcherMutex);

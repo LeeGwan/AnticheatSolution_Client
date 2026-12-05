@@ -2,7 +2,7 @@
 #include "kstl_common.h"
 #include "kstl_map.h"
 
-// Key bytes, then value bytes follow the entry header (header is 24 bytes: data stays 8-byte aligned)
+// 노드 뒤에 키, 값 저장
 typedef struct _KSTL_MAP_ENTRY
 {
 	LIST_ENTRY	Link;
@@ -17,6 +17,18 @@ static UINT32 MapDefaultHash(_In_ const VOID* Key, _In_ UINT32 KeySize);
 static BOOLEAN MapDefaultEqual(_In_ const VOID* A, _In_ const VOID* B, _In_ UINT32 KeySize);
 static KSTL_MAP_ENTRY* MapFindLocked(_In_ KSTL_MAP* Map, _In_ UINT32 Bucket, _In_ UINT32 Hash, _In_ const VOID* Key);
 
+/**
+ * @details 해시 맵을 초기화합니다.
+ * @param[out] Map 초기화할 맵
+ * @param[in] BucketCount 버킷 개수 (0 불가)
+ * @param[in] KeySize 키 크기 (바이트, 0 불가)
+ * @param[in] ValueSize 값 크기 (0이면 키만 저장)
+ * @param[in] HashFn 해시 함수 (NULL이면 기본 함수)
+ * @param[in] EqualFn 비교 함수 (NULL이면 기본 함수)
+ * @return NTSTATUS 성공 시 STATUS_SUCCESS
+ * @see KstlMapUninit()
+ * @author 이관호 (2026-11-08) 최초 작성
+ */
 NTSTATUS KstlMapInit(_Out_ KSTL_MAP* Map, _In_ UINT32 BucketCount, _In_ UINT32 KeySize, _In_ UINT32 ValueSize, _In_opt_ KSTL_HASH_FN HashFn, _In_opt_ KSTL_EQUAL_FN EqualFn)
 {
 	NTSTATUS status = STATUS_INVALID_PARAMETER;
@@ -74,6 +86,13 @@ NTSTATUS KstlMapInit(_Out_ KSTL_MAP* Map, _In_ UINT32 BucketCount, _In_ UINT32 K
 	return status;
 }
 
+/**
+ * @details 맵의 모든 항목과 버킷 배열을 해제합니다.
+ * @param[in,out] Map 해제할 맵
+ * @warning 다른 곳에서 사용 중이면 호출 금지
+ * @see KstlMapInit()
+ * @author 이관호 (2026-11-08) 최초 작성
+ */
 VOID KstlMapUninit(_Inout_ KSTL_MAP* Map)
 {
 	KSTL_MAP_ENTRY* entry = NULL;
@@ -100,6 +119,15 @@ VOID KstlMapUninit(_Inout_ KSTL_MAP* Map)
 	}
 }
 
+/**
+ * @details 키가 있으면 값을 덮어쓰고, 없으면 새로 넣습니다.
+ * @param[in,out] Map 대상 맵
+ * @param[in] Key 키 (KeySize만큼 복사)
+ * @param[in] Value 값 (ValueSize만큼 복사, ValueSize가 0이면 NULL 가능)
+ * @return NTSTATUS 성공 시 STATUS_SUCCESS
+ * @see KstlMapGet(), KstlMapErase()
+ * @author 이관호 (2026-11-08) 최초 작성
+ */
 NTSTATUS KstlMapSet(_Inout_ KSTL_MAP* Map, _In_ const VOID* Key, _In_opt_ const VOID* Value)
 {
 	NTSTATUS status = STATUS_INVALID_PARAMETER;
@@ -141,7 +169,7 @@ NTSTATUS KstlMapSet(_Inout_ KSTL_MAP* Map, _In_ const VOID* Key, _In_opt_ const 
 			}
 			KeReleaseSpinLock(&Map->Locks[bucket], oldIrql);
 
-			// Overwrote an existing entry, fresh was not used
+			// 기존 키였으면 새 노드는 버림
 			if (fresh)
 			{
 				ExFreeToLookasideListEx(&Map->Pool, fresh);
@@ -156,6 +184,15 @@ NTSTATUS KstlMapSet(_Inout_ KSTL_MAP* Map, _In_ const VOID* Key, _In_opt_ const 
 	return status;
 }
 
+/**
+ * @details 키로 값을 찾습니다.
+ * @param[in] Map 대상 맵
+ * @param[in] Key 찾을 키
+ * @param[out] OutValue 값을 받을 버퍼 (NULL이면 존재 여부만 확인)
+ * @return BOOLEAN 있으면 TRUE, 없으면 FALSE
+ * @see KstlMapSet()
+ * @author 이관호 (2026-11-08) 최초 작성
+ */
 _Success_(return) BOOLEAN KstlMapGet(_In_ KSTL_MAP* Map, _In_ const VOID* Key, _Out_opt_ PVOID OutValue)
 {
 	BOOLEAN bFound = FALSE;
@@ -184,6 +221,14 @@ _Success_(return) BOOLEAN KstlMapGet(_In_ KSTL_MAP* Map, _In_ const VOID* Key, _
 	return bFound;
 }
 
+/**
+ * @details 키에 해당하는 항목을 지웁니다.
+ * @param[in,out] Map 대상 맵
+ * @param[in] Key 지울 키
+ * @return BOOLEAN 지웠으면 TRUE, 키가 없으면 FALSE
+ * @see KstlMapSet()
+ * @author 이관호 (2026-11-08) 최초 작성
+ */
 BOOLEAN KstlMapErase(_Inout_ KSTL_MAP* Map, _In_ const VOID* Key)
 {
 	BOOLEAN bErased = FALSE;
@@ -215,6 +260,14 @@ BOOLEAN KstlMapErase(_Inout_ KSTL_MAP* Map, _In_ const VOID* Key)
 	return bErased;
 }
 
+/**
+ * @details 맵의 모든 항목마다 Fn을 호출합니다.
+ * @param[in] Map 대상 맵
+ * @param[in] Fn 항목마다 호출할 함수
+ * @param[in] Context Fn에 넘길 값
+ * @warning 락 잡은 상태로 Fn 호출
+ * @author 이관호 (2026-11-08) 최초 작성
+ */
 VOID KstlMapForEach(_In_ KSTL_MAP* Map, _In_ KSTL_MAP_FOREACH_FN Fn, _In_opt_ PVOID Context)
 {
 	KIRQL oldIrql = PASSIVE_LEVEL;
@@ -239,6 +292,13 @@ VOID KstlMapForEach(_In_ KSTL_MAP* Map, _In_ KSTL_MAP_FOREACH_FN Fn, _In_opt_ PV
 	}
 }
 
+/**
+ * @details 맵에 들어 있는 항목 개수를 돌려줍니다.
+ * @param[in] Map 대상 맵
+ * @return LONG 항목 개수
+ * @warning 락 없이 읽음
+ * @author 이관호 (2026-11-08) 최초 작성
+ */
 LONG KstlMapSize(_In_ KSTL_MAP* Map)
 {
 	LONG count = 0;
@@ -250,6 +310,14 @@ LONG KstlMapSize(_In_ KSTL_MAP* Map)
 	return count;
 }
 
+/**
+ * @details 기본 해시 함수입니다.
+ * @param[in] Key 키
+ * @param[in] KeySize 키 크기 (바이트)
+ * @return UINT32 해시값
+ * @see KstlMapInit()
+ * @author 이관호 (2026-11-08) 최초 작성
+ */
 static UINT32 MapDefaultHash(_In_ const VOID* Key, _In_ UINT32 KeySize)
 {
 	const UCHAR* bytes = (const UCHAR*)Key;
@@ -263,12 +331,30 @@ static UINT32 MapDefaultHash(_In_ const VOID* Key, _In_ UINT32 KeySize)
 	return hash;
 }
 
+/**
+ * @details 기본 키 비교 함수입니다.
+ * @param[in] A 비교할 키
+ * @param[in] B 비교할 키
+ * @param[in] KeySize 키 크기 (바이트)
+ * @return BOOLEAN 같으면 TRUE
+ * @see KstlMapInit()
+ * @author 이관호 (2026-11-08) 최초 작성
+ */
 static BOOLEAN MapDefaultEqual(_In_ const VOID* A, _In_ const VOID* B, _In_ UINT32 KeySize)
 {
 	return RtlCompareMemory(A, B, KeySize) == KeySize;
 }
 
-// Caller holds the bucket lock
+/**
+ * @details 버킷에서 키에 해당하는 항목을 찾습니다.
+ * @param[in] Map 대상 맵
+ * @param[in] Bucket 버킷 번호
+ * @param[in] Hash 키의 해시값
+ * @param[in] Key 찾을 키
+ * @return KSTL_MAP_ENTRY* 찾은 항목, 없으면 NULL
+ * @warning 호출자가 해당 버킷의 스핀락을 잡고 있어야 합니다.
+ * @author 이관호 (2026-11-08) 최초 작성
+ */
 static KSTL_MAP_ENTRY* MapFindLocked(_In_ KSTL_MAP* Map, _In_ UINT32 Bucket, _In_ UINT32 Hash, _In_ const VOID* Key)
 {
 	PLIST_ENTRY listHead = &Map->Heads[Bucket];

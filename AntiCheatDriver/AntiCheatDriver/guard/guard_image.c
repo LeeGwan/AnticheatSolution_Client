@@ -1,8 +1,15 @@
 #include "pch.h"
 
-static BOOLEAN g_bImageNotifyRegistered = FALSE;
+static BOOLEAN g_bImageNotifyRegistered = FALSE;	// 이미지 콜백 등록 여부
 
-static const char* SigLevelToStr(UCHAR level)
+/**
+ * @details 이미지 서명 레벨 값을 로그용 문자열로 바꿉니다.
+ * @param[in] level 서명 레벨 (SE_SIGNING_LEVEL_*)
+ * @return const char* 레벨 이름, 모르는 값이면 "UNKNOWN"
+ * @see LoadImageNotifyRoutine()
+ * @author 이관호 (2026-10-17) 최초 작성
+ */
+static const char* SigLevelToStr(_In_ UCHAR level)
 {
 	const char* pszName = "UNKNOWN";
 
@@ -29,7 +36,14 @@ static const char* SigLevelToStr(UCHAR level)
 	return pszName;
 }
 
-static const char* SigTypeToStr(UCHAR type)
+/**
+ * @details 이미지 서명 타입 값을 로그용 문자열로 바꿉니다.
+ * @param[in] type 서명 타입 (SeImageSignature*)
+ * @return const char* 타입 이름, 모르는 값이면 "Unknown"
+ * @see LoadImageNotifyRoutine()
+ * @author 이관호 (2026-10-17) 최초 작성
+ */
+static const char* SigTypeToStr(_In_ UCHAR type)
 {
 	const char* pszName = "Unknown";
 
@@ -54,11 +68,11 @@ static VOID LoadImageNotifyRoutine(_In_opt_ PUNICODE_STRING FullImageName, _In_ 
 	UNREFERENCED_PARAMETER(FullImageName);
 	UNREFERENCED_PARAMETER(ProcessId);
 	UNREFERENCED_PARAMETER(ImageInfo);
-	/*UCHAR uszSigLevel = (UCHAR)ImageInfo->ImageSignatureLevel;
+	UCHAR uszSigLevel = (UCHAR)ImageInfo->ImageSignatureLevel;
 	UCHAR uszSigType = (UCHAR)ImageInfo->ImageSignatureType;
 	if (ImageInfo->SystemModeImage)
 	{
-		// Driver Monitoring
+		// 드라이버 감시
 		// TMP CODE
 		DBG_DEBUG("%s, Kernel %s Base(%p) Size(0x%llX) SigLevel(%u:%hs) SigType(%u:%hs)",
 			__FUNCTIONW__,
@@ -68,7 +82,7 @@ static VOID LoadImageNotifyRoutine(_In_opt_ PUNICODE_STRING FullImageName, _In_ 
 	}
 	else
 	{
-		// User-Mode Monitoring
+		// 유저 모드 감시
 		// TMP CODE
 		DBG_DEBUG("%s, User Pid(%Iu) %s Base(%p) Size(0x%llX) SigLevel(%u:%hs) SigType(%u:%hs)",
 			__FUNCTIONW__,
@@ -76,9 +90,15 @@ static VOID LoadImageNotifyRoutine(_In_opt_ PUNICODE_STRING FullImageName, _In_ 
 			FullImageName->Buffer, ImageInfo->ImageBase, (ULONG64)ImageInfo->ImageSize,
 			uszSigLevel, SigLevelToStr(uszSigLevel),
 			uszSigType, SigTypeToStr(uszSigType));
-	}*/
+	}
 }
 
+/**
+ * @details PsSetLoadImageNotifyRoutine으로 이미지 로드 콜백을 등록합니다.
+ * @return NTSTATUS 성공 시 STATUS_SUCCESS
+ * @see GuardImageUninit()
+ * @author 이관호 (2026-10-17) 최초 작성
+ */
 NTSTATUS GuardImageInit(VOID)
 {
 	NTSTATUS status = g_fpPsSetLoadImageNotifyRoutine(LoadImageNotifyRoutine);
@@ -93,6 +113,11 @@ NTSTATUS GuardImageInit(VOID)
 	return status;
 }
 
+/**
+ * @details 이미지 로드 콜백을 해제합니다.
+ * @see GuardImageInit()
+ * @author 이관호 (2026-10-17) 최초 작성
+ */
 VOID GuardImageUninit(VOID)
 {
 	if (g_bImageNotifyRegistered)

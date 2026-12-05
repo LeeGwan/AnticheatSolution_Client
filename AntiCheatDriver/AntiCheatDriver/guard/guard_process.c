@@ -4,7 +4,7 @@
 #include "kstl_common.h"
 #include "EventDispatcher.h"
 
-static BOOLEAN g_bProcessExRegistered = FALSE;
+static BOOLEAN g_bProcessExRegistered = FALSE;	// 프로세스 콜백 등록 여부
 
 static VOID CreateProcessNotifyRoutineEx(_Inout_ PEPROCESS Process, _In_ HANDLE ProcessId, _Inout_opt_ PPS_CREATE_NOTIFY_INFO CreateInfo)
 {
@@ -15,7 +15,7 @@ static VOID CreateProcessNotifyRoutineEx(_Inout_ PEPROCESS Process, _In_ HANDLE 
 		pac_event_process->CreateTimeUTC.QuadPart = PsGetProcessCreateTimeQuadPart(Process);
 		if (CreateInfo != NULL)
 		{
-			// new process 
+			// 프로세스 생성
 			pac_event_process->bIsCreate = TRUE;
 			pac_event_process->hParentProcessId = CreateInfo->ParentProcessId;
 
@@ -27,7 +27,7 @@ static VOID CreateProcessNotifyRoutineEx(_Inout_ PEPROCESS Process, _In_ HANDLE 
 		}
 		else
 		{
-			// process is exiting
+			// 프로세스 종료
 			PUNICODE_STRING processImageName = NULL;
 			pac_event_process->bIsCreate = FALSE;
 			NTSTATUS status = SeLocateProcessImageName(Process, &processImageName);
@@ -42,6 +42,7 @@ static VOID CreateProcessNotifyRoutineEx(_Inout_ PEPROCESS Process, _In_ HANDLE 
 			}
 		}
 
+		// 해당 콜백 정보 이벤트 스레드에게 전달
 		PAC_EVENT pac_event = AcAllocEvent(AC_EVT_PROCESS);
 		if (pac_event)
 		{
@@ -68,6 +69,13 @@ static VOID CreateProcessNotifyRoutineEx(_Inout_ PEPROCESS Process, _In_ HANDLE 
 	}
 }
 
+/**
+ * @details PsSetCreateProcessNotifyRoutineEx로 프로세스 생성/종료 콜백을 등록합니다.
+ * @return NTSTATUS 성공 시 STATUS_SUCCESS
+ * @warning /INTEGRITYCHECK 옵션 없으면 실패
+ * @see GuardProcessUninit()
+ * @author 이관호 (2026-10-17) 최초 작성
+ */
 NTSTATUS GuardProcessInit(VOID)
 {
 	NTSTATUS status = g_fpPsSetCreateProcessNotifyRoutineEx(CreateProcessNotifyRoutineEx, FALSE);
@@ -82,6 +90,11 @@ NTSTATUS GuardProcessInit(VOID)
 
 	return status;
 }
+/**
+ * @details 프로세스 생성/종료 콜백을 해제합니다.
+ * @see GuardProcessInit()
+ * @author 이관호 (2026-10-17) 최초 작성
+ */
 VOID GuardProcessUninit(VOID)
 {
 	if (g_bProcessExRegistered)
