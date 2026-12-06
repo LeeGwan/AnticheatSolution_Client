@@ -1,4 +1,4 @@
-![Client Event Flow](architecture.png)
+![Client Event Flow](architectures.png)
 
 - **Callbacks**: Receive process, thread, file, registry and EPT events. Decide allow/block right away and collect behavior info.
 - **Scanner Thread**: Checks whether the protected process's memory has changed and sends an event to the event queue.
