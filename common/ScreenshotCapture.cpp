@@ -61,7 +61,7 @@ BOOL CCapture::CaptureProcess(VOID)
 						bRtn = (Gdiplus::Status::Ok == status);
 						if (TRUE == bRtn)
 						{
-							DBG_INFO("CaptureProcess, saved(%s)", wstrImagePath.c_str());
+							//DBG_INFO("CaptureProcess, saved(%s)", wstrImagePath.c_str());
 						}
 						else
 						{
@@ -122,7 +122,7 @@ BOOL CCapture::InitCapture(IN DWORD dwPid, IN UINT uquality)
 	m_bInitialized = FALSE;
 
 	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-	DBG_INFO("InitCapture In, dwPid(%lu) uquality(%u)", dwPid, uquality);
+	//DBG_INFO("InitCapture In, dwPid(%lu) uquality(%u)", dwPid, uquality);
 	if (NULL == m_gdipToken)
 	{
 		Gdiplus::Status status = Gdiplus::GdiplusStartup(&m_gdipToken, &m_gdipInput, nullptr);
@@ -147,7 +147,7 @@ BOOL CCapture::InitCapture(IN DWORD dwPid, IN UINT uquality)
 			m_params.Parameter[0].Value = &m_ulQuality;
 			m_wstrCaptureSavePath = CUserUtil::GetCurrentProcessDir() + L"\\capture";
 			bRet = CUserUtil::CreateDir(m_wstrCaptureSavePath);
-			DBG_INFO("InitCapture, bRet(%d) m_wstrCaptureSavePath(%s)", bRet, m_wstrCaptureSavePath.c_str());
+			//DBG_INFO("InitCapture, bRet(%d) m_wstrCaptureSavePath(%s)", bRet, m_wstrCaptureSavePath.c_str());
 			m_bInitialized = bRet;
 		}
 		else
@@ -168,7 +168,7 @@ HWND CCapture::FindProcessWindow()
 
 		if (dwWindowpid == m_dwPid && IsWindowVisible(hwnd) && !GetWindow(hwnd, GW_OWNER))
 		{
-			DBG_INFO("FindProcessWindow, pid(%lu) hwnd(%p)", m_dwPid, hwnd);
+			//DBG_INFO("FindProcessWindow, pid(%lu) hwnd(%p)", m_dwPid, hwnd);
 			return hwnd;
 		}
 
